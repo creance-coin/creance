@@ -1,0 +1,33 @@
+name: proof
+on:
+  push:
+    paths: ["proof/**", "contracts/coin.hex", ".github/workflows/proof.yml"]
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        working-directory: proof
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            proof/.lake/packages/blanc/.lake
+            proof/.lake/packages/jaune/.lake
+          key: lean-${{ hashFiles('proof/lake-manifest.json') }}
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: proof
+          use-mathlib-cache: true
+          use-github-cache: false
+          build: false
+          test: false
+          lint: false
+      - run: lake build Creance
+      - name: The theorems rest only on Lean's own axioms
+        run: lake env lean Axioms.lean
+      - name: The proof is about the deployed bytes
+        run: diff <(lake env lean --run Emit.lean) <(cat ../contracts/coin.hex; echo)

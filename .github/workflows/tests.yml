@@ -1,0 +1,29 @@
+name: tests
+on:
+  push:
+    paths: ["contracts/**", "client/**", "package.json", ".github/workflows/tests.yml"]
+  workflow_dispatch:
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: forge test --match-contract CreanceTest
+      # The public node's servers can be a few blocks apart, so start from a block they all have.
+      - run: |
+          rpc=https://sepolia.base.org
+          block=$(($(cast block-number --rpc-url $rpc) - 20))
+          forge test --match-contract PurseTest --fork-url $rpc --fork-block-number $block
+  client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm test
