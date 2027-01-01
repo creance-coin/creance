@@ -7,6 +7,7 @@ import { encodeEventTopics, parseAbi, toHex } from "viem";
 import { Orders } from "creance/orders";
 import { CREA, PurseScheme } from "creance";
 import { replay } from "./recovery.js";
+import { USDC, paymentStatus } from "./check.js";
 
 const from = "0x1111111111111111111111111111111111111111";
 const to = "0x2222222222222222222222222222222222222222";
@@ -43,6 +44,23 @@ test("only one worker submits, restart recovers a lost response", { timeout: 150
   assert.equal(await replay(client, order, transaction), "Report 17");
 });
 
+test("test USDC recovery requires the right token and exact amount", async () => {
+  const usdc = { ...order, asset: USDC, value: "50000" };
+  const api = {
+    ...client,
+    async getTransactionReceipt(args) {
+      const receipt = await client.getTransactionReceipt(args);
+      for (const log of receipt.logs) log.address = USDC;
+      receipt.logs[1].data = word(50000);
+      return receipt;
+    },
+  };
+  assert.equal(await replay(api, usdc, transaction), "Report 17");
+  const status = payment => paymentStatus(api, { ...payment, transaction });
+  assert.equal(await status({ ...usdc, value: "50001" }), "mismatch");
+  assert.equal(await status({ ...usdc, asset: CREA }), "mismatch");
+});
+
 test("reject changed quotes, duplicate jobs with fresh nonces and nonce reuse across jobs", t => {
   const db = storage(t);
   for (const change of [{ value: "21" }, { from: to }, { to: from }, { network: "eip155:1" }]) {
@@ -68,7 +86,7 @@ test("RPC failure or wrong receipt leaves the job on hold, confirmed receipt is 
 
 test("purse commits the order before reaching the signer and blocks the next attempt", async t => {
   const db = storage(t);
-  const asset = "0x036CbD53842c5426634e7929541eC2318f3dCF7e";
+  const asset = USDC;
   const approved = { ...quote, asset };
   const scheme = new PurseScheme({
     purse: from,

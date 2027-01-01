@@ -103,7 +103,7 @@ From a checkout with dependencies installed, run `node client/replay.js`. It rea
 
 ## Recover a shared order
 
-Run `npm run recovery` from a checkout with dependencies installed on Node 22.13 or later. Two workers race to reserve one report. Only one can submit it in the simulation. The shop checks a real, finalized 20 CREA test payment, then loses the response. Both workers stop. A fresh client opens the same SQLite file, rejects another submission, and checks the shop’s original receipt to retrieve the report. The shop and delivery are simulated. The demo reads Base Sepolia, sends no money, takes no keys and removes its temporary database. For an offline test use `node --test client/orders.test.js`.
+Run `npm run recovery` from a checkout with dependencies installed on Node 22.13 or later. Two workers race to reserve one report. Only one can submit it in the simulation. The shop checks a real, finalized 20 CREA test payment, then loses the response. To run the same recovery with [0.05 test USDC](https://sepolia.basescan.org/tx/0x3866eaa1bfa8a706741099c8314590e8a6c1f43a28ed3323858454ea4bb13045), use `npm run recovery -- --usdc`. Both workers stop. A fresh client opens the same SQLite file, rejects another submission, and checks the shop’s original receipt to retrieve the report. The shop and delivery are simulated. The demo reads Base Sepolia, sends no money, takes no keys and removes its temporary database. For an offline test use `node --test client/orders.test.js`.
 
 For your own workers, use the optional Node entry point. Each worker opens the **same absolute local path** in a private directory on one host. Use a stable job ID from your application, shared with the shop. A new ID for each retry defeats the protection.
 

@@ -1,7 +1,7 @@
 import { decodeEventLog, isAddress, isAddressEqual, parseAbi, zeroAddress } from "viem";
 
 export const CREA = "0xc4eA4a30AF09D42037aDAbdF4d64143C6eB70643";
-const USDC = "0x036CbD53842c5426634e7929541eC2318f3dCF7e";
+export const USDC = "0x036CbD53842c5426634e7929541eC2318f3dCF7e";
 const abi = parseAbi([
   "function balanceOf(address) view returns (uint256)",
   "function lineOf(address) view returns (address,uint256,uint256,uint256,uint256)",
