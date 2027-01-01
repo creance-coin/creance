@@ -4,9 +4,12 @@
   "description": "Let an agent pay x402 bills from a USDC purse whose limits you hold.",
   "license": "MIT",
   "type": "module",
-  "exports": "./client/purse.js",
+  "exports": {
+    ".": "./client/purse.js",
+    "./orders": "./client/orders.js"
+  },
   "files": [
-    "client/purse.js", "client/check.js"
+    "client/purse.js", "client/check.js", "client/orders.js"
   ],
   "engines": {
     "node": ">=20"
@@ -14,6 +17,7 @@
   "repository": "github:creance-coin/creance",
   "scripts": {
     "test": "node --test client/*.test.js",
+    "recovery": "node client/recovery.js",
     "live": "node client/live.js"
   },
   "peerDependencies": {

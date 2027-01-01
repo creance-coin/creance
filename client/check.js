@@ -29,7 +29,7 @@ export async function creaBudget(client, agent, reserved = 0n) {
 }
 
 // Compare against the original local order. Never infer a payment from a used nonce alone.
-export async function paymentStatus(client, { asset, from, to, value, nonce, transaction }) {
+export function validateOrder({ asset, from, to, value, nonce, transaction }) {
   const word = /^0x[0-9a-fA-F]{64}$/;
   if (![asset, from, to].every(a => isAddress(a) && a !== zeroAddress) ||
       ![CREA, USDC].some(a => isAddressEqual(a, asset)) ||
@@ -37,6 +37,11 @@ export async function paymentStatus(client, { asset, from, to, value, nonce, tra
       !/^[1-9][0-9]*$/.test(String(value)) || typeof value === "number") {
     throw new Error("Invalid Base Sepolia payment.");
   }
+}
+
+export async function paymentStatus(client, order) {
+  validateOrder(order);
+  const { asset, from, to, value, nonce, transaction } = order;
   const { number } = await snapshot(client, "finalized");
   const used = await client.readContract({
     address: asset, abi, functionName: "authorizationState", args: [from, nonce], blockNumber: number,

@@ -101,6 +101,45 @@ None of these results authorizes a new charge. A payment does not establish deli
 
 From a checkout with dependencies installed, run `node client/replay.js`. It reads the three test purchases and the 60 CREA recall above, checking wrong amounts too. It sends no transactions.
 
+## Recover a shared order
+
+Run `npm run recovery` from a checkout with dependencies installed on Node 22.13 or later. Two workers race to reserve one report. Only one can submit it in the simulation. The shop checks a real, finalized 20 CREA test payment, then loses the response. Both workers stop. A fresh client opens the same SQLite file, rejects another submission, and checks the shop’s original receipt to retrieve the report. The shop and delivery are simulated. The demo reads Base Sepolia, sends no money, takes no keys and removes its temporary database. For an offline test use `node --test client/orders.test.js`.
+
+For your own workers, use the optional Node entry point. Each worker opens the **same absolute local path** in a private directory on one host. Use a stable job ID from your application, shared with the shop. A new ID for each retry defeats the protection.
+
+```js
+import { Orders } from "creance/orders";
+import { PurseScheme } from "creance";
+
+const orders = new Orders(databasePath);
+// Supply these from the approved job, independently of the shop's response.
+const quote = { network: "eip155:84532", from: purse, to: approvedShop,
+  asset: "0x036CbD53842c5426634e7929541eC2318f3dCF7e", value: "50000" };
+const scheme = new PurseScheme({
+  purse, agent, client: chain,
+  beforeSign: order => orders.reserve(jobId, quote, order),
+});
+// Register this scheme for this job in the x402 client above.
+```
+
+For CREA, call `orders.reserve(jobId, quote, order)` before signing the exact authorization. Use the agent address as payer, the CREA asset and a value in its smallest units. Include the network, asset, payer, payee, amount and nonce as in the example above. A duplicate job, reused nonce, changed quote or storage failure must stop that attempt.
+
+After settlement or a timeout, including after restarting, reopen the same file if necessary.
+
+```js
+// Ask the shop for the settlement hash under the original job ID.
+// Pass undefined if you do not have the hash yet.
+const status = await orders.reconcile(chain, jobId, settlementHash);
+if (status === "paid") {
+  // Request the existing result by job ID without a new authorization.
+}
+orders.close(); // when the worker shuts down
+```
+
+The store keeps the job ID, payment fields, nonce and verified receipt hash. It never needs a signature. A confirmed result remains available across restarts. The shop must retain the original order, settlement hash and result for retrieval. Recovery does not guarantee delivery.
+
+Reservations never expire automatically, even if a worker dies before signing. This deliberately favors holding an uncertain order over paying twice. Investigate unresolved jobs and nonce conflicts manually. Do not delete the database, roll it back or split it between hosts. This store prevents duplicate submissions by cooperating callers. It does not reserve a shared spending budget across different jobs.
+
 ## How the limits hold
 
 **The purse.** The agent signs ordinary USDC payments that name the purse as the payer, and USDC asks the purse whether each one is good. The purse says yes only to a payment signed by the agent, for today, no bigger than the most you allow, with a number below the day's count. USDC takes each number once, so the purse has nothing to count or reset. A payment that isn't used by midnight UTC is dead.
