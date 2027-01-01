@@ -51,9 +51,10 @@ export class PurseScheme {
    * @param {`0x${string}`} options.purse the purse's address
    * @param {import("viem").LocalAccount} options.agent the agent's key
    * @param {import("viem").PublicClient} options.client a connection to the purse's chain
+   * @param {Function} [options.beforeSign] reserve this order durably or throw before signing
    */
-  constructor({ purse, agent, client }) {
-    Object.assign(this, { purse, agent, client });
+  constructor({ purse, agent, client, beforeSign }) {
+    Object.assign(this, { purse, agent, client, beforeSign });
   }
 
   /** The lowest number still free today, once we know the purse will make the payment. */
@@ -98,24 +99,30 @@ export class PurseScheme {
   async createPaymentPayload(x402Version, bill) {
     const { name, version, assetTransferMethod = "eip3009" } = bill.extra ?? {};
     if (assetTransferMethod !== "eip3009") throw new Error("A purse pays by signed transfer only.");
+    if (this.client.chain && bill.network !== `eip155:${this.client.chain.id}`) throw new Error("Wrong payment network.");
+    if (!Number.isSafeInteger(bill.maxTimeoutSeconds) || bill.maxTimeoutSeconds <= 0) throw new Error("Invalid timeout.");
     const value = BigInt(bill.amount);
+    if (value <= 0n) throw new Error("Invalid amount.");
     const until = Math.floor(Date.now() / 1000) + bill.maxTimeoutSeconds;
-    const nonce = await this.#number(bill.asset, value, until);
+    const { asset, payTo, network } = bill;
+    const nonce = await this.#number(asset, value, until);
     const authorization = {
       from: this.purse,
-      to: bill.payTo,
+      to: payTo,
       value,
       validAfter: 0n,
       validBefore: BigInt(until),
       nonce,
     };
+    // Give the application a copy, never a signature or the mutable signing payload.
+    await this.beforeSign?.({ network, asset, from: this.purse, to: payTo, value: String(value), nonce, validBefore: String(until) });
     const { r, s, yParity } = parseSignature(
       await this.agent.signTypedData({
         domain: {
           name,
           version,
-          chainId: Number(bill.network.split(":")[1]),
-          verifyingContract: bill.asset,
+          chainId: Number(network.split(":")[1]),
+          verifyingContract: asset,
         },
         types,
         primaryType: "TransferWithAuthorization",
@@ -136,3 +143,5 @@ export class PurseScheme {
     };
   }
 }
+
+export { CREA, creaBudget, paymentStatus } from "./check.js";

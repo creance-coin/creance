@@ -65,6 +65,42 @@ const answer = await pay("https://shop.example/report");
 
 An agent that holds CREA needs none of this. It pays with x402's own `ExactEvmScheme`, as long as the shop asks for CREA and the client allows it as an asset.
 
+## Before paying and after a timeout
+
+A worker can quote more jobs than it can afford if other requests are still in flight. Another failure happens when a shop collects payment but the response never arrives. A fresh authorization could pay twice. [The x402 retry discussion](https://github.com/x402-foundation/x402/issues/452) explains why applications need to track their own orders.
+
+On Base Sepolia, pass the public viem client from above to these read-only checks.
+
+```js
+import { CREA, creaBudget, paymentStatus } from "creance";
+import { parseUnits } from "viem";
+
+// One outstanding order for 2 CREA. Use 0n if there are none.
+const budget = await creaBudget(chain, agent.address, parseUnits("2", 13));
+if (budget.available < parseUnits("20", 13)) throw new Error("Hold this order");
+
+// Save one order ID and its unsigned authorization fields before submitting.
+// transaction is the shop's settlement hash, or undefined after a timeout.
+const status = await paymentStatus(chain, { asset: CREA, from, to, value, nonce, transaction });
+```
+
+The budget is a snapshot in the smallest units, with the keeper and block number. Check the keeper against your own records. Serialize reservations for each agent across workers and releases. A snapshot does not lock money. The helper refuses an account without a keeper.
+
+For a purse, pass an async `beforeSign(order)` option to `PurseScheme`. Compare the shop, network, token and amount with the approved quote and atomically insert the order under your application’s unique job ID. Throw on mismatch, duplicate ID or storage failure to stop signing. The callback receives plain JSON without a signature. A stopped attempt temporarily reserves a number until the authorization expires plus a minute. Keep the job on hold after a crash until you reconcile it.
+
+Use the original payer, intended shop, exact amount as a decimal integer string or bigint, and 32-byte nonce. For a USDC purse use the purse as payer and Base Sepolia USDC as asset. Keep the same order ID across retries. Never log a signature.
+
+| Result | Action |
+| --- | --- |
+| `paid` | The finalized transaction used this nonce and transferred the expected amount to the shop. Ask for the missing delivery using the original order ID. |
+| `consumed` | The nonce is unavailable. Obtain the settlement hash from the shop and check again. |
+| `unconfirmed` | Wait for finality and check again. |
+| `mismatch` or an error | Stop and reconcile with the shop. |
+
+None of these results authorizes a new charge. A payment does not establish delivery. Only the two test tokens and their direct authorization and transfer event pairs are supported. The checks depend on a trusted RPC.
+
+From a checkout with dependencies installed, run `node client/replay.js`. It reads the three test purchases and the 60 CREA recall above, checking wrong amounts too. It sends no transactions.
+
 ## How the limits hold
 
 **The purse.** The agent signs ordinary USDC payments that name the purse as the payer, and USDC asks the purse whether each one is good. The purse says yes only to a payment signed by the agent, for today, no bigger than the most you allow, with a number below the day's count. USDC takes each number once, so the purse has nothing to count or reset. A payment that isn't used by midnight UTC is dead.

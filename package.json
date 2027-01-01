@@ -6,14 +6,14 @@
   "type": "module",
   "exports": "./client/purse.js",
   "files": [
-    "client/purse.js"
+    "client/purse.js", "client/check.js"
   ],
   "engines": {
     "node": ">=20"
   },
   "repository": "github:creance-coin/creance",
   "scripts": {
-    "test": "node --test client/purse.test.js",
+    "test": "node --test client/*.test.js",
     "live": "node client/live.js"
   },
   "peerDependencies": {

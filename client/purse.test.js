@@ -97,3 +97,29 @@ test("the signature is the agent's, over the payment it carries", async () => {
   });
   assert.equal(await recoverAddress({ hash, signature: { r, s, v: BigInt(v) } }), agent.address);
 });
+
+test("a durable order reservation can veto a retry before signing", async () => {
+  let saved;
+  let signatures = 0;
+  const scheme = new PurseScheme({
+    purse,
+    client: {
+      chain: { id: 84532 },
+      readContract: async ({ functionName }) =>
+        ({ dollar, most: 100000n, payments: 3, authorizationState: false })[functionName],
+    },
+    agent: { signTypedData: async data => { signatures++; return agent.signTypedData(data); } },
+    beforeSign: async order => {
+      if (saved) throw new Error("duplicate order");
+      saved = JSON.parse(JSON.stringify(order));
+    },
+  });
+  await assert.rejects(scheme.createPaymentPayload(2, bill({ network: "eip155:1" })), /network/);
+  const first = await scheme.createPaymentPayload(2, bill());
+  assert.equal(saved.nonce, first.payload.authorization.nonce);
+  assert.equal(saved.to, shop);
+  assert.equal(saved.value, "50000");
+  assert.equal(saved.signature, undefined);
+  await assert.rejects(scheme.createPaymentPayload(2, bill()), /duplicate order/);
+  assert.equal(signatures, 1);
+});
